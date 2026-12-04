@@ -21,8 +21,7 @@ static int child_fn(void *arg) {
     printf("[child] hostname set to 'my-container', PID inside ns = %d\n", getpid());
     fflush(stdout);
 
-    execl(config->command, "my-container", (char *)NULL);
-    //execl(config->command, config->command, (char *)NULL);
+    execl(config->command, config->command, (char *)NULL);
 
     perror("execl");
     return 1;
