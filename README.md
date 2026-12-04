@@ -33,4 +33,4 @@ container_name:
 
 also i want to inspect the proccess so i want to intersept some stdout by the main programm and save it somewwhere on the system
 
-I have emplemented changeing basic UTC namespace. 
+I have emplemented changing basic UTC namespace. 
