@@ -1,8 +1,14 @@
 # How to Launch
 
 ```
-gcc -Wall -Wextra main.c -lyaml -o inceptainer
+make
 ```
+
+To clean:
+```
+make clean
+```
+
 After build launch binary with `sudo` because some namespace creation needs `sudo` to be created.
 
 # Misc
