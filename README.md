@@ -20,8 +20,9 @@ The program creates and uses these paths:
   via `pivot_root`; the old root is detached with `umount2(MNT_DETACH)`.
 - If the layer archive is missing it is downloaded automatically from the
   hardcoded Alpine minirootfs URL (`DEFAULT_LAYER_URL` in `src/rootfs.c`).
-- Extraction is skipped when `<rootfs>/bin/sh` already exists, so container
-  changes persist. Delete `/opt/inceptainer/<container-name>/` to reset it.
+- The container rootfs is removed when the container exits (remaining mounts
+  are lazily detached first). Only `/opt/inceptainer/layers/` persists, so every
+  run starts clean from the cached layer.
 
 ## Config: `inceptainerFile.yaml`
 
@@ -73,8 +74,9 @@ Planned: network, IPC, cgroup, user.
   The host `/dev` is **not** exposed.
 - `/tmp`, `/old` — plain directories; `/old` is used only during `pivot_root`
 
-The rootfs is writable. `rm -rf /` destroys the container rootfs, not the host.
-A re-run re-extracts the layer only if `/bin/sh` is missing.
+The rootfs is writable. `rm -rf /` destroys only the container rootfs, not the
+host. The rootfs is deleted when the container exits, so each run starts from
+the cached layer.
 
 ## Dependencies
 

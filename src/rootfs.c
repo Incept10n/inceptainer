@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include <sys/stat.h>
+#include <sys/mount.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 
@@ -117,4 +118,23 @@ int rootfs_prepare(const char *name, const char *base_layer, char *out,
     }
 
     return make_mountpoints(out);
+}
+
+int rootfs_cleanup(const char *rootfs) {
+    if (!rootfs || !*rootfs) {
+        return -1;
+    }
+
+    /* The container's mounts live in its own mount namespace and disappear
+       with it; this detach is defensive and also handles a leaked subtree. */
+    if (umount2(rootfs, MNT_DETACH) == -1 && errno != EINVAL && errno != ENOENT) {
+        perror("umount2 rootfs");
+    }
+
+    char *argv[] = { "rm", "-rf", (char *)rootfs, NULL };
+    if (run(argv) != 0) {
+        fprintf(stderr, "[rootfs] cleanup failed: %s\n", rootfs);
+        return -1;
+    }
+    return 0;
 }

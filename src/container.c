@@ -29,6 +29,9 @@ static int child_fn(void *arg) {
     printf("[child] hostname '%s', PID inside ns = %d\n", args->name, getpid());
     fflush(stdout);
 
+    setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
+    setenv("HOME", "/root", 1);
+
     execl(args->config->command, args->config->command, (char *)NULL);
 
     perror("execl");
@@ -59,6 +62,7 @@ int container_run(const container_config_t *config) {
     if (pid == -1) {
         perror("clone");
         free(stack);
+        rootfs_cleanup(rootfs);
         return -1;
     }
 
@@ -70,6 +74,7 @@ int container_run(const container_config_t *config) {
     }
 
     free(stack);
+    rootfs_cleanup(rootfs);
 
     if (WIFEXITED(status)) {
         return WEXITSTATUS(status);
