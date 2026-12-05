@@ -17,6 +17,20 @@ static void set_field(container_config_t *config, const char *key,
     }
 }
 
+static void add_arg(container_config_t *config, const char *value) {
+    char **args = realloc(config->args,
+                          (size_t)(config->argc + 1) * sizeof(*args));
+    if (!args) {
+        return;
+    }
+    config->args = args;
+
+    config->args[config->argc] = strdup(value);
+    if (config->args[config->argc]) {
+        config->argc++;
+    }
+}
+
 static int read_config_from_yaml(const char *path, container_config_t *config) {
     FILE *fh = fopen(path, "rb");
     if (!fh) {
@@ -35,6 +49,7 @@ static int read_config_from_yaml(const char *path, container_config_t *config) {
     yaml_event_t event;
     int done = 0;
     int depth = 0;
+    int collecting_args = 0;
     char *key = NULL;
 
     while (!done) {
@@ -50,10 +65,22 @@ static int read_config_from_yaml(const char *path, container_config_t *config) {
         case YAML_MAPPING_END_EVENT:
             depth--;
             break;
+        case YAML_SEQUENCE_START_EVENT:
+            if (key && strcmp(key, "args") == 0) {
+                collecting_args = 1;
+                free(key);
+                key = NULL;
+            }
+            break;
+        case YAML_SEQUENCE_END_EVENT:
+            collecting_args = 0;
+            break;
         case YAML_SCALAR_EVENT: {
             char *value = (char *)event.data.scalar.value;
 
-            if (depth == 1 && config->name == NULL) {
+            if (collecting_args) {
+                add_arg(config, value);
+            } else if (depth == 1 && config->name == NULL) {
                 config->name = strdup(value);
             } else if (depth == 2) {
                 if (key == NULL) {
@@ -88,9 +115,17 @@ int config_load(const char *path, container_config_t *config) {
 
 void config_free(container_config_t *config) {
     if (!config) return;
+
+    for (int i = 0; i < config->argc; i++) {
+        free(config->args[i]);
+    }
+    free(config->args);
     free(config->name);
     free(config->base_layer);
     free(config->command);
+
+    config->args = NULL;
+    config->argc = 0;
     config->name = NULL;
     config->base_layer = NULL;
     config->command = NULL;

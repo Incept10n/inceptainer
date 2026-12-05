@@ -32,9 +32,20 @@ static int child_fn(void *arg) {
     setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
     setenv("HOME", "/root", 1);
 
-    execl(args->config->command, args->config->command, (char *)NULL);
+    int argc = args->config->argc;
+    char **argv = calloc((size_t)argc + 2, sizeof(*argv));
+    if (!argv) {
+        perror("calloc");
+        return 1;
+    }
+    argv[0] = args->config->command;
+    for (int i = 0; i < argc; i++) {
+        argv[i + 1] = args->config->args[i];
+    }
 
-    perror("execl");
+    execv(args->config->command, argv);
+
+    perror("execv");
     return 1;
 }
 
@@ -65,6 +76,9 @@ int container_run(const container_config_t *config) {
         rootfs_cleanup(rootfs);
         return -1;
     }
+
+    printf("[parent] child host PID: %d\n", pid);
+    fflush(stdout);
 
     int status = 0;
     if (waitpid(pid, &status, 0) == -1) {

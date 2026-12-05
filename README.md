@@ -29,17 +29,21 @@ The program creates and uses these paths:
 ```yaml
 my-container:
   base-layer: alpine
-  command: "/bin/sh"
+  command: "/bin/sleep"
+  args: ["inf"]
 ```
 
 | Key | Meaning |
 |-----|---------|
 | top-level key | container name; used as hostname and rootfs directory name |
 | `base-layer` | layer name; archive is `/opt/inceptainer/layers/<base-layer>.tgz` |
-| `command` | executable to run inside the container |
+| `command` | executable path inside the rootfs (must exist there) |
+| `args` | optional list of arguments passed to `command` |
 
 Notes:
-- `command` is executed as-is: no argument splitting, everything is one path.
+- The command is executed directly with `execv` (no shell, no globbing,
+  no quoting). `command` must be an absolute path inside the rootfs.
+- `args` is a YAML sequence; each scalar becomes one argv element.
 - `base-layer` and container name must not contain `/` or be `.`/`..`.
 
 ## Build and run

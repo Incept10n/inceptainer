@@ -1,3 +1,4 @@
 my-container:
   base-layer: alpine
-  command: "/bin/sh"
+  command: "/bin/sleep"
+  args: ["inf"]
