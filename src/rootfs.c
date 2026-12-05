@@ -1,6 +1,5 @@
 #define _GNU_SOURCE
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <errno.h>
@@ -13,7 +12,6 @@
 #define BASE_DIR  "/opt/inceptainer"
 #define LAYER_DIR BASE_DIR "/layers"
 
-/* Fixed Alpine minirootfs; override with INCEPTAINER_LAYER_URL. */
 #define DEFAULT_LAYER_URL \
     "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64/alpine-minirootfs-3.25.0-x86_64.tar.gz"
 
@@ -61,13 +59,8 @@ static int ensure_layer(const char *layer, char *path, size_t pathsz) {
         return 0;
     }
 
-    const char *url = getenv("INCEPTAINER_LAYER_URL");
-    if (!url || !*url) {
-        url = DEFAULT_LAYER_URL;
-    }
-
-    fprintf(stderr, "[rootfs] downloading %s -> %s\n", url, path);
-    char *argv[] = { "curl", "-fsSL", "-o", path, (char *)url, NULL };
+    fprintf(stderr, "[rootfs] downloading %s -> %s\n", DEFAULT_LAYER_URL, path);
+    char *argv[] = { "curl", "-fsSL", "-o", path, (char *)DEFAULT_LAYER_URL, NULL };
     if (run(argv) != 0) {
         fprintf(stderr, "[rootfs] download failed\n");
         return -1;

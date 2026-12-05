@@ -16,16 +16,17 @@ Small C project: a minimal `chroot`/namespace-style container launcher. Builds w
 - `src/config.c` / `include/config.h` — YAML loading into `container_config_t`.
 - `src/container.c` / `include/container.h` — orchestration: prepare rootfs, `clone()` with `CLONE_NEWUTS|CLONE_NEWPID|CLONE_NEWNS`, child calls namespace modules then `execl`, parent `waitpid`.
 - `src/rootfs.c` / `include/rootfs.h` — creates `/opt/inceptainer/<name>`, downloads/caches layers in `/opt/inceptainer/layers/<layer>.tgz`, extracts them.
-- `src/ns_uts.c`, `src/ns_mnt.c` (+ headers) — one file per namespace; mount module does propagation, bind, `/proc` `/sys` `/dev`, `pivot_root`.
+- `src/ns_uts.c`, `src/ns_mnt.c` (+ headers) — one file per namespace; mount module does propagation, bind, `/proc` `/sys`, `pivot_root`, and an isolated `/dev` (tmpfs + `mknod` device nodes).
 - `inceptainerFile.yaml` — config: top-level key is the container name, with nested `base-layer` and `command`.
-- `docs.md` — user-facing docs: system layout, config schema, namespaces.
+- `README.md` — user-facing docs: system layout, config schema, namespaces.
 
 ## Gotchas
 
 - **Adding a source file requires editing `SRCS` in the `Makefile`** — there is no wildcard, and no dependency tracking for headers.
 - `#define _GNU_SOURCE` must be the first line of any `.c` that uses `clone`, `strdup`, etc.
 - Config parser tracks YAML mapping depth: the top-level scalar is the container name, and `base-layer`/`command` are read from the nested mapping. Lists, other keys, and README's `cpu`/`ram`/`disk` schema are **not** supported yet.
-- Container rootfs is `/opt/inceptainer/<container-name>/` (not `/new_root`); layers are cached at `/opt/inceptainer/layers/<base-layer>.tgz`. Missing layers are downloaded (Alpine minirootfs; override via `INCEPTAINER_LAYER_URL`), and extraction is skipped when `<rootfs>/bin/sh` exists. `pivot_root` is called via `syscall(SYS_pivot_root, ...)` because glibc has no wrapper.
+- Container rootfs is `/opt/inceptainer/<container-name>/` (not `/new_root`); layers are cached at `/opt/inceptainer/layers/<base-layer>.tgz`. Missing layers are downloaded from a hardcoded Alpine minirootfs URL (`DEFAULT_LAYER_URL`), and extraction is skipped when `<rootfs>/bin/sh` exists. `pivot_root` is called via `syscall(SYS_pivot_root, ...)` because glibc has no wrapper.
+- `/dev` is an isolated tmpfs populated with `mknod` (null/zero/full/random/urandom/tty/ptmx/console), not a bind of the host — keep it that way to preserve isolation.
 - `execl(config->command, config->command, NULL)` executes the command with **no arguments** — a `command` containing spaces will not be split.
 - `clone()` uses `CLONE_NEWUTS | CLONE_NEWPID | CLONE_NEWNS`; the child is PID 1 in the new PID namespace. `CLONE_NEWNET`, `CLONE_NEWIPC`, `CLONE_NEWUSER`, `CLONE_NEWCGROUP` are listed as goals in README but not wired up.
 - `make` builds objects next to sources (`src/*.o`); they and the binary are gitignored.

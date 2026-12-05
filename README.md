@@ -1,43 +1,82 @@
-# How to Launch
+# inceptainer
 
+Minimal namespace-based container launcher. It reads a YAML config, prepares an
+Alpine rootfs, then runs a command inside UTS + PID + mount namespaces with
+`pivot_root`.
+
+## System layout
+
+The program creates and uses these paths:
+
+| Path | Purpose |
+|------|---------|
+| `/opt/inceptainer/` | base directory |
+| `/opt/inceptainer/layers/` | cached base layers |
+| `/opt/inceptainer/layers/<base-layer>.tgz` | layer archive (e.g. `alpine.tgz`) |
+| `/opt/inceptainer/<container-name>/` | container rootfs (extracted layer) |
+
+- `<container-name>` is the top-level key in `inceptainerFile.yaml`.
+- The rootfs is bind-mounted onto itself and becomes `/` inside the container
+  via `pivot_root`; the old root is detached with `umount2(MNT_DETACH)`.
+- If the layer archive is missing it is downloaded automatically from the
+  hardcoded Alpine minirootfs URL (`DEFAULT_LAYER_URL` in `src/rootfs.c`).
+- Extraction is skipped when `<rootfs>/bin/sh` already exists, so container
+  changes persist. Delete `/opt/inceptainer/<container-name>/` to reset it.
+
+## Config: `inceptainerFile.yaml`
+
+```yaml
+my-container:
+  base-layer: alpine
+  command: "/bin/sh"
 ```
+
+| Key | Meaning |
+|-----|---------|
+| top-level key | container name; used as hostname and rootfs directory name |
+| `base-layer` | layer name; archive is `/opt/inceptainer/layers/<base-layer>.tgz` |
+| `command` | executable to run inside the container |
+
+Notes:
+- `command` is executed as-is: no argument splitting, everything is one path.
+- `base-layer` and container name must not contain `/` or be `.`/`..`.
+
+## Build and run
+
+```sh
 make
-```
-
-To clean:
-```
+sudo ./inceptainer
 make clean
 ```
 
-After build launch binary with `sudo` because some namespace creation needs `sudo` to be created.
-
-# Misc
+Run from the repository root: the config path `inceptainerFile.yaml` is relative
+to the current directory. `sudo` is required for namespace creation.
 
 ## Namespaces
-i can isolate proccesses in:
-- mnt 
-- pid
-- network
-- utc
-- usr
-- cgroup
-- ipc
 
-## What program do:
+One module per namespace:
 
+| Namespace | File | What it does |
+|-----------|------|--------------|
+| UTS | `src/ns_uts.c` | sets the container hostname |
+| mount | `src/ns_mnt.c` | private propagation, bind rootfs, mounts `/proc` `/sys` `/dev`, `pivot_root`, detaches old root |
+| PID | `src/container.c` | enabled via `CLONE_NEWPID`; child is PID 1 |
 
+Planned: network, IPC, cgroup, user.
 
+## Mounts inside the container
 
-## Thoughts:
-Firstly i need to parse yaml with user command i want to isolate in new namespaces. Let it be three fields:
+- `/proc` — fresh procfs
+- `/sys` — sysfs
+- `/dev` — isolated tmpfs with standard device nodes created via `mknod`
+  (`null`, `zero`, `full`, `random`, `urandom`, `tty`, `ptmx`, `console`).
+  The host `/dev` is **not** exposed.
+- `/tmp`, `/old` — plain directories; `/old` is used only during `pivot_root`
 
-container_name:
-    base-layer: busybox (i will support only it for now for basic command use)
-    command: ""
-    cpu: ""
-    ram: ""
-    disk: ""
+The rootfs is writable. `rm -rf /` destroys the container rootfs, not the host.
+A re-run re-extracts the layer only if `/bin/sh` is missing.
 
-also i want to inspect the proccess so i want to intersept some stdout by the main programm and save it somewwhere on the system
+## Dependencies
 
-I have emplemented changing basic UTC namespace. 
+- build: `gcc`, `libyaml-dev`
+- runtime: root privileges, `curl` (layer download), `tar` (layer extraction)
