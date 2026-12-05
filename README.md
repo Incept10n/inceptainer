@@ -32,6 +32,7 @@ i can isolate proccesses in:
 Firstly i need to parse yaml with user command i want to isolate in new namespaces. Let it be three fields:
 
 container_name:
+    base-layer: busybox (i will support only it for now for basic command use)
     command: ""
     cpu: ""
     ram: ""

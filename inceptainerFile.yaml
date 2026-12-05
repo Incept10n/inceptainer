@@ -1,1 +1,3 @@
-command: "/bin/sh"
+my-container:
+  base-layer: alpine
+  command: "/bin/sh"

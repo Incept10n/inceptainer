@@ -1,37 +1,50 @@
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sched.h>
 #include <unistd.h>
 #include <sys/wait.h>
 #include <errno.h>
 
 #include "container.h"
+#include "rootfs.h"
+#include "ns_uts.h"
+#include "ns_mnt.h"
 
 #define STACK_SIZE (1024 * 1024)
 
+typedef struct {
+    const container_config_t *config;
+    const char *name;
+    const char *rootfs;
+} child_args_t;
+
 static int child_fn(void *arg) {
-    const container_config_t *config = (const container_config_t *)arg;
+    const child_args_t *args = (const child_args_t *)arg;
 
-    if (sethostname("my-container", 12) == -1) {
-        perror("sethostname");
-        return 1;
-    }
+    if (ns_uts_setup(args->name) != 0) return 1;
+    if (ns_mnt_setup(args->rootfs) != 0) return 1;
 
-    printf("[child] hostname set to 'my-container', PID inside ns = %d\n", getpid());
+    printf("[child] hostname '%s', PID inside ns = %d\n", args->name, getpid());
     fflush(stdout);
 
-    execl(config->command, config->command, (char *)NULL);
+    execl(args->config->command, args->config->command, (char *)NULL);
 
     perror("execl");
     return 1;
 }
 
 int container_run(const container_config_t *config) {
+    const char *name = config->name ? config->name : "default";
+    char rootfs[512];
+
+    if (rootfs_prepare(name, config->base_layer, rootfs, sizeof(rootfs)) != 0) {
+        return -1;
+    }
+
+    printf("[parent] rootfs: %s\n", rootfs);
     printf("[parent] launching command: %s\n", config->command);
-    printf("[parent] hostname before clone: ");
-    fflush(stdout);
-    system("hostname");
 
     char *stack = malloc(STACK_SIZE);
     if (!stack) {
@@ -39,17 +52,15 @@ int container_run(const container_config_t *config) {
         return -1;
     }
 
+    child_args_t args = { config, name, rootfs };
     pid_t pid = clone(child_fn, stack + STACK_SIZE,
                       CLONE_NEWUTS | CLONE_NEWPID | CLONE_NEWNS | SIGCHLD,
-                      (void *)config);
+                      &args);
     if (pid == -1) {
         perror("clone");
         free(stack);
         return -1;
     }
-
-    printf("[parent] child created with host PID = %d\n", pid);
-    fflush(stdout);
 
     int status = 0;
     if (waitpid(pid, &status, 0) == -1) {
@@ -57,10 +68,6 @@ int container_run(const container_config_t *config) {
         free(stack);
         return -1;
     }
-
-    printf("[parent] child exited. hostname after: ");
-    fflush(stdout);
-    system("hostname");
 
     free(stack);
 

@@ -2,6 +2,8 @@
 #define CONFIG_H
 
 typedef struct {
+    char *name;
+    char *base_layer;
     char *command;
 } container_config_t;
 

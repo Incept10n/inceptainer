@@ -6,25 +6,36 @@
 
 #include "config.h"
 
-static char *read_command_from_yaml(const char *path) {
+static void set_field(container_config_t *config, const char *key,
+                      const char *value) {
+    if (strcmp(key, "command") == 0) {
+        free(config->command);
+        config->command = strdup(value);
+    } else if (strcmp(key, "base-layer") == 0) {
+        free(config->base_layer);
+        config->base_layer = strdup(value);
+    }
+}
+
+static int read_config_from_yaml(const char *path, container_config_t *config) {
     FILE *fh = fopen(path, "rb");
     if (!fh) {
         perror(path);
-        return NULL;
+        return -1;
     }
 
     yaml_parser_t parser;
     if (!yaml_parser_initialize(&parser)) {
         fprintf(stderr, "Failed to initialize YAML parser\n");
         fclose(fh);
-        return NULL;
+        return -1;
     }
     yaml_parser_set_input_file(&parser, fh);
 
     yaml_event_t event;
     int done = 0;
-    char *last_key = NULL;
-    char *command = NULL;
+    int depth = 0;
+    char *key = NULL;
 
     while (!done) {
         if (!yaml_parser_parse(&parser, &event)) {
@@ -32,44 +43,55 @@ static char *read_command_from_yaml(const char *path) {
             break;
         }
 
-        if (event.type == YAML_SCALAR_EVENT) {
+        switch (event.type) {
+        case YAML_MAPPING_START_EVENT:
+            depth++;
+            break;
+        case YAML_MAPPING_END_EVENT:
+            depth--;
+            break;
+        case YAML_SCALAR_EVENT: {
             char *value = (char *)event.data.scalar.value;
 
-            if (last_key != NULL) {
-                if (strcmp(last_key, "command") == 0 && command == NULL) {
-                    command = strdup(value);
+            if (depth == 1 && config->name == NULL) {
+                config->name = strdup(value);
+            } else if (depth == 2) {
+                if (key == NULL) {
+                    key = strdup(value);
+                } else {
+                    set_field(config, key, value);
+                    free(key);
+                    key = NULL;
                 }
-                free(last_key);
-                last_key = NULL;
-            } else {
-                last_key = strdup(value);
             }
+            break;
+        }
+        default:
+            break;
         }
 
         done = (event.type == YAML_STREAM_END_EVENT);
         yaml_event_delete(&event);
     }
 
-    if (last_key)
-        free(last_key);
+    free(key);
     yaml_parser_delete(&parser);
     fclose(fh);
 
-    return command;
+    return config->command ? 0 : -1;
 }
 
 int config_load(const char *path, container_config_t *config) {
     memset(config, 0, sizeof(*config));
-
-    config->command = read_command_from_yaml(path);
-    if (!config->command) {
-        return -1;
-    }
-    return 0;
+    return read_config_from_yaml(path, config);
 }
 
 void config_free(container_config_t *config) {
     if (!config) return;
+    free(config->name);
+    free(config->base_layer);
     free(config->command);
+    config->name = NULL;
+    config->base_layer = NULL;
     config->command = NULL;
 }
